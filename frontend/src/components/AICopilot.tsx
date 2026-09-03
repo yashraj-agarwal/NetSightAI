@@ -9,16 +9,48 @@ const AICopilot = () => {
   ]);
   const [input, setInput] = useState('');
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim()) return;
     
-    setMessages(prev => [...prev, { role: 'user', content: input }]);
-    // Mock response for now
-    setTimeout(() => {
-      setMessages(prev => [...prev, { role: 'assistant', content: 'Analyzing request... Querying local LLM for insights.' }]);
-    }, 1000);
+    const userMessage = input;
+    setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
     setInput('');
+    setMessages(prev => [...prev, { role: 'assistant', content: 'Analyzing request... Querying local LLM for insights.' }]);
+
+    // Very simple device ID extraction for the demo
+    const match = userMessage.match(/\d+/);
+    const deviceId = match ? parseInt(match[0]) : 1; // Default to 1 if no number found
+
+    try {
+      const response = await fetch(`http://localhost:8000/api/v1/ai/analyze/${deviceId}`, {
+        method: 'POST',
+      });
+      const data = await response.json();
+      
+      const formattedResponse = `
+**Observed:**
+${data.observed || "N/A"}
+
+**Analysis:**
+${data.analysis || "N/A"}
+
+**Recommendation:**
+${data.recommendation || "N/A"}
+      `.trim();
+
+      setMessages(prev => {
+        const newMsgs = [...prev];
+        newMsgs[newMsgs.length - 1] = { role: 'assistant', content: formattedResponse };
+        return newMsgs;
+      });
+    } catch (error) {
+      setMessages(prev => {
+        const newMsgs = [...prev];
+        newMsgs[newMsgs.length - 1] = { role: 'assistant', content: 'Error connecting to AI backend.' };
+        return newMsgs;
+      });
+    }
   };
 
   return (
