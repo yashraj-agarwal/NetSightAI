@@ -1,32 +1,62 @@
-# NetSight AI – Enterprise Network Operations Center (NOC) & Security Center (SOC)
+# NetSight AI
 
-NetSight AI is a production-quality, enterprise-grade network monitoring platform that automatically discovers devices, monitors network health, analyzes latency and packet loss, visualizes topology, detects anomalies, and provides AI-powered troubleshooting recommendations.
+NetSight AI is a distributed NOC/SOC platform for monitoring network health, detecting anomalies, analyzing topology impact, and assisting engineers with AI-powered troubleshooting.
 
-The UI has been entirely redesigned to mimic the dense, dark-mode, high-information command centers used by network engineers (e.g., Cisco DNA Center, Datadog, Splunk).
+## Engineering Highlights
 
-## Key Features
-- **Distributed Architecture:** Redis message broker, telemetry processing service, and decoupled monitoring agents.
-- **Dark Mode Command Center:** Beautiful 12-column Grid UI utilizing Tailwind CSS, React Force Graph 2D, Recharts, and Framer Motion microinteractions.
-- **Interactive Network Topology:** Force-directed graph visualizing core routers, distribution switches, and end clients with animated packet flow.
-- **Security Operations Center (SOC):** Threat timelines, target port analytics, and live incident monitoring.
-- **Packet Analysis Engine:** Deep packet inspection emulation with protocol distribution charts and risk tracking.
-- **War Room Simulation:** Inject dynamic network anomalies (DDoS, latency spikes) and adjust network scale directly from the UI.
-- **AI Copilot Integration:** Floating AI assistant running locally via Ollama (Llama 3.1) capable of analyzing incident logs and providing remediation steps.
+• **Event-driven telemetry ingestion** using Redis to decouple agents from processing.
+• **Real-time dashboard updates** via FastAPI WebSockets.
+• **Statistical network anomaly detection** identifying latency spikes and packet loss.
+• **Graph-based network impact analysis** using BFS to calculate the blast radius of degraded devices.
+• **Context-grounded AI troubleshooting** using local Ollama (Llama 3.1) informed by real PostgreSQL state.
+• **PostgreSQL-backed** telemetry and incident data.
+• **Dockerized** local development environment (Redis/Postgres).
+• **Automated tests** and synthetic load benchmarking.
 
-## Technologies
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS, Recharts, React-Force-Graph, Framer Motion, Lucide Icons.
-- **Backend:** Python, FastAPI, WebSockets, SQLAlchemy, Alembic.
-- **Database & Broker:** PostgreSQL, Redis.
-- **AI Layer:** Local LLM integration (Ollama HTTP API).
-- **Deployment:** Docker, Docker Compose (for DB & Redis).
+## Architecture
+
+Because this project is designed to run locally without access to enterprise network infrastructure, monitoring agents generate realistic telemetry while using the exact same ingestion and processing pipeline that would consume real device telemetry.
+
+```text
+                     ┌──────────────────┐
+                     │   React NOC/SOC  │
+                     └────────┬─────────┘
+                              │
+                       REST / WebSocket
+                              │
+                     ┌────────▼─────────┐
+                     │     FastAPI      │
+                     └──────┬─────┬─────┘
+                            │     │
+                    ┌───────┘     └──────────┐
+                    ▼                        ▼
+               PostgreSQL                Ollama
+                    ▲
+                    │
+              Telemetry Worker (Anomaly Detection)
+                    ▲
+                    │
+                  Redis
+                    ▲
+                    │
+             Monitoring Agents (Telemetry Generators)
+```
+
+## Engineering Decisions
+
+*   **Why Redis?** The telemetry workload for this project requires fast, decoupled event distribution. Redis Pub/Sub handles this efficiently without the operational overhead and heavy footprint of Kafka.
+*   **Why WebSockets?** Network dashboards require low-latency, real-time updates. WebSockets push telemetry and incident alerts to the UI immediately, avoiding the latency and overhead of HTTP polling.
+*   **Why Graph Traversal?** Network topology is inherently a graph. When a core device fails, using Breadth-First Search (BFS) allows the backend to efficiently calculate the downstream "blast radius" and highlight affected devices.
+*   **Why Local LLM (Ollama)?** Network incident data often contains sensitive IP addresses and topology configurations. Using a local Llama 3.1 model ensures data privacy while providing intelligent, context-aware troubleshooting recommendations based on actual observed metrics.
+*   **Failure Handling:** Telemetry processors wrap DB inserts and anomaly evaluations in try/except blocks, ensuring that malformed packets or transient DB disconnects don't crash the ingestion pipeline.
 
 ## Getting Started
 
 ### Prerequisites
 - Node.js (v18+)
 - Python (3.10+)
-- Docker Desktop (must be running)
-- [Ollama](https://ollama.com/) (installed locally for AI features)
+- Docker Desktop
+- [Ollama](https://ollama.com/)
 
 ### 1. Setup Local AI (Ollama)
 Ensure Ollama is installed and pull the required model:
@@ -36,7 +66,6 @@ ollama run llama3.1
 *(Leave Ollama running in the background).*
 
 ### 2. Install Dependencies
-Run the installation scripts for both backend and frontend.
 
 **Backend:**
 ```powershell
@@ -52,21 +81,25 @@ cd frontend
 npm install
 ```
 
-### 3. Run the Application
-We provide PowerShell scripts to launch the required databases, the Python backend, the telemetry processor, and the Vite frontend all at once.
+### 3. Testing and Load Benchmarking
 
-**If using VS Code:**
-Use the integrated startup script which utilizes `concurrently` to run everything in one terminal pane without spawning external popups:
+Run the core tests (Anomaly Detection & BFS):
 ```powershell
-.\start_vscode.ps1
+pytest backend/tests/
 ```
 
-**If using a standard Windows Terminal:**
+Test telemetry scalability:
 ```powershell
-.\start.ps1
+python backend/load_test.py --devices 500 --duration 10
 ```
 
-### 4. Access the Dashboard
-Once the services are running, open your browser and navigate to:
+### 4. Run the Application
+Use the provided script to start the PostgreSQL/Redis docker containers, the telemetry agents, processors, FastAPI, and Vite frontend.
+
+```powershell
+.\start_vscode.ps1  # Or .\start.ps1 in standard terminal
+```
+
+### 5. Access the Dashboard
 - **Frontend App:** http://localhost:5173
 - **FastAPI Docs:** http://localhost:8000/docs
